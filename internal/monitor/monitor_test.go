@@ -10,8 +10,6 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 // procargs builds a kern.procargs2 reply: argc, the executable's path, NUL
@@ -358,7 +356,7 @@ func TestSignalTree(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	for _, k := range root.kids {
 		if syscall.Kill(k.pid, 0) == nil {
-			if e, err := unix.SysctlKinfoProc("kern.proc.pid", k.pid); err == nil && e.Proc.P_stat != 5 { // 5: zombie
+			if !zombie(k.pid) {
 				t.Errorf("sleep %d still runs", k.pid)
 			}
 		}

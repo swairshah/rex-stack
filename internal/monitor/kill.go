@@ -3,8 +3,6 @@ package monitor
 import (
 	"os"
 	"syscall"
-
-	"golang.org/x/sys/unix"
 )
 
 // signalTree sends sig to p and every process under it, the deepest first, so
@@ -48,10 +46,6 @@ func protected(q *proc) bool {
 // alive says whether q still runs: its pid must still name the process that
 // was read, so a pid that a new process took is left alone.
 func alive(q *proc) bool {
-	k, err := unix.SysctlKinfoProc("kern.proc.pid", q.pid)
-	if err != nil {
-		return false
-	}
-	st := k.Proc.P_starttime
-	return int64(st.Sec)*1e6+int64(st.Usec) == q.start
+	start, ok := procStart(q.pid)
+	return ok && start == q.start
 }

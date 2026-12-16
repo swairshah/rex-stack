@@ -8,7 +8,6 @@ package resume
 
 import (
 	"bytes"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -186,11 +185,11 @@ func above(pid int) bool {
 		if p == pid {
 			return true
 		}
-		k, err := unix.SysctlKinfoProc("kern.proc.pid", p)
-		if err != nil {
+		next, ok := parentPID(p)
+		if !ok {
 			return false
 		}
-		p = int(k.Eproc.Ppid)
+		p = next
 	}
 	return false
 }
@@ -286,35 +285,6 @@ func command(p pane, cwd string) string {
 }
 
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-
-// procArgs reads a process's arguments and environment from the kernel.
-func procArgs(pid int) (argv, env []string) {
-	raw, err := unix.SysctlRaw("kern.procargs2", pid)
-	if err != nil || len(raw) < 4 {
-		return nil, nil
-	}
-	argc := int(binary.LittleEndian.Uint32(raw))
-	rest := raw[4:]
-	// The executable's path, NUL padding, argv, then the environment.
-	i := bytes.IndexByte(rest, 0)
-	if i < 0 {
-		return nil, nil
-	}
-	rest = bytes.TrimLeft(rest[i:], "\x00")
-	for len(rest) > 0 {
-		j := bytes.IndexByte(rest, 0)
-		if j <= 0 {
-			break
-		}
-		if len(argv) < argc {
-			argv = append(argv, string(rest[:j]))
-		} else {
-			env = append(env, string(rest[:j]))
-		}
-		rest = rest[j+1:]
-	}
-	return argv, env
-}
 
 func lookup(env []string, key string) string {
 	for _, kv := range env {

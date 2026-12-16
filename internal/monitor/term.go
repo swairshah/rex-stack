@@ -34,7 +34,7 @@ type term struct {
 
 func openTerm() (*term, error) {
 	fd := int(os.Stdin.Fd())
-	old, err := unix.IoctlGetTermios(fd, unix.TIOCGETA)
+	old, err := unix.IoctlGetTermios(fd, ioctlGetTermios)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +45,7 @@ func openTerm() (*term, error) {
 	raw.Cflag &^= unix.CSIZE | unix.PARENB
 	raw.Cflag |= unix.CS8
 	raw.Cc[unix.VMIN], raw.Cc[unix.VTIME] = 1, 0
-	if err := unix.IoctlSetTermios(fd, unix.TIOCSETA, &raw); err != nil {
+	if err := unix.IoctlSetTermios(fd, ioctlSetTermios, &raw); err != nil {
 		return nil, err
 	}
 	// The alternate screen, no cursor, no wrap at the right edge, and mouse
@@ -56,7 +56,7 @@ func openTerm() (*term, error) {
 
 func (t *term) close() {
 	os.Stdout.WriteString("\x1b[?1006l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[0m\x1b[?1049l")
-	unix.IoctlSetTermios(t.fd, unix.TIOCSETA, t.old)
+	unix.IoctlSetTermios(t.fd, ioctlSetTermios, t.old)
 }
 
 func (t *term) size() (int, int) {
