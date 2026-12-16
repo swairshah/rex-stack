@@ -65,10 +65,7 @@ static double tick_ns(void) {
 import "C"
 
 import (
-	"bytes"
 	"encoding/binary"
-	"path/filepath"
-	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -179,46 +176,18 @@ func procName(pid int) string {
 	return parseArgs(raw)
 }
 
-func parseArgs(raw []byte) string {
-	if len(raw) < 4 {
-		return ""
+// procStart is a process's start time in microseconds.
+func procStart(pid int) (int64, bool) {
+	k, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	if err != nil {
+		return 0, false
 	}
-	argc := int(binary.LittleEndian.Uint32(raw))
-	rest := raw[4:]
-	// The executable's path, then NUL padding, then argv.
-	i := bytes.IndexByte(rest, 0)
-	if i < 0 {
-		return ""
-	}
-	rest = bytes.TrimLeft(rest[i:], "\x00")
-	var args []string
-	for len(args) < argc && len(args) < 8 && len(rest) > 0 {
-		j := bytes.IndexByte(rest, 0)
-		if j < 0 {
-			j = len(rest)
-		}
-		args = append(args, string(rest[:j]))
-		rest = rest[min(j+1, len(rest)):]
-	}
-	if len(args) == 0 {
-		return ""
-	}
-	name := filepath.Base(strings.TrimPrefix(args[0], "-"))
-	if interpreter(name) {
-		for _, a := range args[1:] {
-			if a != "" && !strings.HasPrefix(a, "-") && strings.ContainsAny(a, "/.") {
-				return name + " " + filepath.Base(a)
-			}
-		}
-	}
-	return name
+	st := k.Proc.P_starttime
+	return int64(st.Sec)*1e6 + int64(st.Usec), true
 }
 
-func interpreter(name string) bool {
-	for _, p := range []string{"node", "python", "Python", "bun", "deno", "ruby", "perl"} {
-		if name == p || strings.HasPrefix(name, p+"3") {
-			return true
-		}
-	}
-	return false
+// zombie says whether pid has exited but not been reaped.
+func zombie(pid int) bool {
+	k, err := unix.SysctlKinfoProc("kern.proc.pid", pid)
+	return err == nil && k.Proc.P_stat == 5
 }
